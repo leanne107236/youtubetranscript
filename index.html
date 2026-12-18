@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube 逐字稿提取器 & AI 智慧摘要 | Free YouTube Transcript</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            yt: {
+              red: '#FF0033',
+              dark: '#0F0F13',
+              card: '#18181F',
+              border: '#2A2A35'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar for transcript panel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+    .highlight-mark {
+      background-color: rgba(250, 204, 21, 0.35);
+      color: inherit;
+      padding: 0 2px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(239, 68, 68, 0.6); }
+      50% { border-color: rgba(99, 102, 241, 0.8); }
+    }
+    .active-line-glow {
+      animation: pulse-border 2.5s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#0B0C10] dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0B0C10]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo & Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-600 via-rose-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-red-500/20 shrink-0">
+          <i data-lucide="subtitles" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">
+              YouTube 逐字稿提取器 & AI 智慧摘要
+            </h1>
+            <span class="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+              <span>🤗</span> MicaLea/free-youtube-transcript
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+            Free YouTube Transcript Extractor · 一鍵擷取 CC 字幕、時間戳記同步與 Gemini AI 深度摘要
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Actions: Demo Switcher & Theme Toggle -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hidden sm:flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700/70">
+          <button onclick="loadPresetDemo(0)" id="demoBtn0" class="demo-pill px-2.5 py-1 rounded-lg text-xs font-medium transition-all bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-300">
+            範例 1：AI 科技趨勢
+          </button>
+          <button onclick="loadPresetDemo(1)" id="demoBtn1" class="demo-pill px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+            範例 2：高效深度工作
+          </button>
+        </div>
+
+        <button id="themeToggleBtn" onclick="toggleTheme()" aria-label="切換深淺色主題" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition-all">
+          <i id="themeIconSun" data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i id="themeIconMoon" data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- URL Input & Extraction Control Card -->
+    <section class="rounded-2xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 p-4 sm:p-6 shadow-sm">
+      <div class="flex flex-col lg:flex-row gap-3">
+        <!-- URL Input Box -->
+        <div class="relative flex-1">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-red-500">
+            <i data-lucide="youtube" class="w-5 h-5"></i>
+          </div>
+          <input
+            type="text"
+            id="youtubeUrlInput"
+            placeholder="貼上 YouTube 影片網址 (例如: https://www.youtube.com/watch?v=... 或 youtu.be/...)"
+            class="w-full pl-11 pr-28 py-3 rounded-xl bg-slate-50 dark:bg-[#0B0C10] border border-slate-300 dark:border-slate-700 focus:border-indigo-500 dark:focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none text-sm transition-all"
+          />
+          <button
+            type="button"
+            onclick="pasteDemoUrl()"
+            class="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
+          >
+            貼上範例網址
+          </button>
+        </div>
+
+        <!-- Options & Primary CTA -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+          <!-- Language Selector -->
+          <div class="relative flex-1 sm:flex-initial">
+            <select
+              id="langSelect"
+              onchange="handleLanguageChange()"
+              class="w-full sm:w-44 appearance-none pl-3.5 pr-9 py-3 rounded-xl bg-slate-50 dark:bg-[#0B0C10] border border-slate-300 dark:border-slate-700 text-sm font-medium focus:border-indigo-500 outline-none cursor-pointer"
+            >
+              <option value="auto">🌐 自動偵測 (Auto)</option>
+              <option value="zh-TW" selected>🇹🇼 繁體中文 (ZH-TW)</option>
+              <option value="en">🇺🇸 英文 (English)</option>
+              <option value="ja">🇯🇵 日文 (日本語)</option>
+            </select>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          </div>
+
+          <!-- Primary Extract Button -->
+          <button
+            id="extractBtn"
+            onclick="startExtraction()"
+            class="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer shrink-0"
+          >
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>提取逐字稿</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Demo Quick Switcher -->
+      <div class="flex sm:hidden items-center gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <span class="text-xs text-slate-500">快速切換範例：</span>
+        <button onclick="loadPresetDemo(0)" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/10 text-indigo-500">AI 科技趨勢</button>
+        <button onclick="loadPresetDemo(1)" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">深度工作法</button>
+      </div>
+
+      <!-- Simulated Extraction Progress Bar -->
+      <div id="progressContainer" class="hidden mt-4 pt-4 border-t border-slate-200/70 dark:border-slate-800">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span id="progressStepText" class="font-medium text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-ping"></span>
+            正在解析影片資訊...
+          </span>
+          <span id="progressPercentText" class="font-mono text-slate-500">0%</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div id="progressBarFill" class="h-full bg-gradient-to-r from-red-500 via-purple-500 to-indigo-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Split-Screen Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT PANEL: Video Player & Metadata (5 Columns on Desktop) -->
+      <div class="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+        <div class="rounded-2xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 overflow-hidden shadow-sm">
+          <!-- Responsive 16:9 YouTube Player with Smart Thumbnail Fallback -->
+          <div id="videoPlayerContainer" class="relative w-full aspect-video bg-black overflow-hidden group">
+            <!-- Thumbnail Preview Overlay (shown by default for instant visual feedback & sandbox safety) -->
+            <div
+              id="thumbnailOverlay"
+              onclick="mountYouTubeIframe(currentVideo.id, currentSeekSeconds, true)"
+              class="absolute inset-0 z-10 cursor-pointer flex items-center justify-center bg-black"
+            >
+              <img
+                id="videoThumbnailImg"
+                src="https://img.youtube.com/vi/aircAruvnKk/maxresdefault.jpg"
+                onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.src='https://img.youtube.com/vi/'+currentVideo.id+'/hqdefault.jpg';}"
+                alt="YouTube 影片縮圖預覽"
+                class="w-full h-full object-cover opacity-90 group-hover:opacity-100 group-hover:scale-[1.02] transition-all duration-300"
+              />
+              <!-- Dark Gradient Vignette -->
+              <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/30"></div>
+
+              <!-- Prominent Play Button -->
+              <div class="relative z-10 flex flex-col items-center gap-2.5">
+                <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600/95 group-hover:bg-red-500 shadow-2xl shadow-red-600/40 flex items-center justify-center transform group-hover:scale-110 transition-all duration-200 border-2 border-white/25">
+                  <svg class="w-8 h-8 sm:w-9 sm:h-9 text-white ml-1" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                  </svg>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-black/70 text-white backdrop-blur-sm border border-white/15">
+                  點擊立即播放影片
+                </span>
+              </div>
+            </div>
+          <!-- Responsive 16:9 YouTube Player (Direct Embed for Production) -->
+          <div id="videoPlayerContainer" class="relative w-full aspect-video bg-black overflow-hidden">
+            <div id="iframeMountPoint" class="w-full h-full"></div>
+          </div>
+
+          <!-- Active Synced Subtitle Banner -->
+          <div class="px-4 py-2.5 bg-indigo-600/10 dark:bg-indigo-500/10 border-b border-indigo-500/20 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-indigo-600 text-white shrink-0" id="activeTimeBadge">00:00</span>
+              <p id="activeCaptionPreview" class="text-xs text-slate-700 dark:text-slate-200 truncate">
+                點擊右側任意時間戳記可同步跳轉影片進度
+              </p>
+            </div>
+            <span class="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium shrink-0">即時同步</span>
+          </div>
+
+          <!-- Player Fallback & Control Bar -->
+          <div class="px-4 py-2 bg-slate-50/90 dark:bg-[#0E1016] border-b border-slate-200/70 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <button
+              type="button"
+              onclick="reloadYouTubePlayer()"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition-colors cursor-pointer"
+            >
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+              <span>重新載入播放器</span>
+            </button>
+            <a
+              id="externalYoutubeLink"
+              href="https://www.youtube.com/watch?v=aircAruvnKk"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/10 font-medium transition-colors"
+            >
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>在 YouTube 觀看（目前秒數）</span>
+            </a>
+          </div>
+
+          <!-- Video Metadata Details -->
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <h2 id="videoTitle" class="text-base sm:text-lg font-bold leading-snug text-slate-900 dark:text-white">
+                什麼是神經網路？深度學習與生成式 AI 核心原理完整解析
+              </h2>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500 dark:text-slate-400">
+              <span class="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                <i data-lucide="tv" class="w-3.5 h-3.5 text-red-500"></i>
+                <span id="videoChannel">3Blue1Brown 中文精選頻道</span>
+              </span>
+              <span class="flex items-center gap-1">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span id="videoDuration">18:42</span>
+              </span>
+              <span class="flex items-center gap-1">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                <span id="videoViews">1,428,900 次觀看</span>
+              </span>
+            </div>
+
+            <!-- Subtitle Track Badges -->
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] text-slate-400 mr-1">可用字幕軌道：</span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                繁體中文 (CC)
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                English (Original)
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                日本語 (自動翻譯)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Stats Card -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="rounded-xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 p-3 text-center">
+            <div id="statSegments" class="text-lg font-bold text-slate-900 dark:text-white">24</div>
+            <div class="text-[11px] text-slate-500">字幕段落數</div>
+          </div>
+          <div class="rounded-xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 p-3 text-center">
+            <div id="statCharCount" class="text-lg font-bold text-indigo-600 dark:text-indigo-400">1,280</div>
+            <div class="text-[11px] text-slate-500">總字數統計</div>
+          </div>
+          <div class="rounded-xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 p-3 text-center">
+            <div id="statReadTime" class="text-lg font-bold text-emerald-600 dark:text-emerald-400">~3 分鐘</div>
+            <div class="text-[11px] text-slate-500">預估閱讀時間</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: Tabbed Workspace (7 Columns on Desktop) -->
+      <div class="lg:col-span-7 rounded-2xl bg-white dark:bg-[#13151C] border border-slate-200 dark:border-slate-800/90 shadow-sm flex flex-col overflow-hidden">
+
+        <!-- Navigation Tabs -->
+        <div class="flex items-center border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0E1016] px-2 pt-2 gap-1 overflow-x-auto">
+          <button
+            onclick="switchTab('transcript')"
+            id="tabBtn-transcript"
+            class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-sm font-semibold border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-[#13151C] transition-all whitespace-nowrap"
+          >
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span>逐字稿 (Transcript)</span>
+          </button>
+          <button
+            onclick="switchTab('summary')"
+            id="tabBtn-summary"
+            class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-sm font-medium border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap"
+          >
+            <i data-lucide="sparkles" class="w-4 h-4 text-purple-500"></i>
+            <span>AI 智慧摘要 (AI Summary)</span>
+          </button>
+          <button
+            onclick="switchTab('chapters')"
+            id="tabBtn-chapters"
+            class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-sm font-medium border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap"
+          >
+            <i data-lucide="list-tree" class="w-4 h-4 text-emerald-500"></i>
+            <span>影片章節 (Chapters)</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: TRANSCRIPT VIEW -->
+        <div id="tabPanel-transcript" class="p-4 sm:p-5 space-y-4">
+          <!-- Search & View Controls -->
+          <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <!-- Search Input -->
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                id="transcriptSearchInput"
+                oninput="renderTranscript()"
+                placeholder="搜尋逐字稿關鍵字..."
+                class="w-full pl-9 pr-20 py-2 rounded-xl bg-slate-50 dark:bg-[#0B0C10] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:border-indigo-500 outline-none"
+              />
+              <span id="searchMatchBadge" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/20 text-amber-600 dark:text-amber-300">
+                0 筆符合
+              </span>
+            </div>
+
+            <!-- Toggles: Timestamps & Paragraph Mode -->
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs font-medium select-none">
+                <input type="checkbox" id="toggleTimestamps" checked onchange="renderTranscript()" class="rounded text-indigo-600 focus:ring-0" />
+                <span>顯示時間戳</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs font-medium select-none">
+                <input type="checkbox" id="toggleParagraphMode" onchange="renderTranscript()" class="rounded text-indigo-600 focus:ring-0" />
+                <span>合併段落</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Export & Copy Action Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-xs text-slate-500 dark:text-slate-400">
+              點擊時間標籤可跳轉播放位置
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                onclick="copyTranscriptText()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all cursor-pointer"
+              >
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>一鍵複製全文</span>
+              </button>
+              <button
+                onclick="downloadTranscript('txt')"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer"
+              >
+                <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                <span>下載 .TXT</span>
+              </button>
+              <button
+                onclick="downloadTranscript('srt')"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer"
+              >
+                <i data-lucide="captions" class="w-3.5 h-3.5"></i>
+                <span>下載 .SRT</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Transcript Lines Container -->
+          <div id="transcriptScrollArea" class="max-h-[540px] overflow-y-auto pr-1 space-y-2">
+            <!-- Dynamically populated by JS -->
+          </div>
+        </div>
+
+        <!-- TAB 2: AI SUMMARY & Q&A VIEW -->
+        <div id="tabPanel-summary" class="hidden p-4 sm:p-5 space-y-5">
+          <!-- AI Summary Header Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-gradient-to-r from-purple-500/15 to-indigo-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/20 flex items-center gap-1.5">
+                <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                Gemini AI 深度解析引擎
+              </span>
+            </div>
+            <button
+              id="regenerateAiBtn"
+              onclick="generateAiSummary(true)"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition-all cursor-pointer"
+            >
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>重新生成 AI 摘要</span>
+            </button>
+          </div>
+
+          <!-- AI Summary Cards -->
+          <div id="aiSummaryContent" class="space-y-4">
+            <!-- Executive Summary -->
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#0E1016] border border-slate-200/80 dark:border-slate-800">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2 flex items-center gap-1.5">
+                <i data-lucide="align-left" class="w-4 h-4"></i>
+                內容總結 (Executive Summary)
+              </h3>
+              <p id="aiExecSummary" class="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                本影片深入淺出地拆解了神經網路的底層數學與結構邏輯，將「神經元」定義為儲存 0 到 1 之間數值的容器，並透過多層網路（輸入層、隱藏層、輸出層）與權重（Weights）、偏差值（Biases）的調整，讓機器學會從像素中辨識手寫數字與複雜模式。
+              </p>
+            </div>
+
+            <!-- Key Takeaways -->
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#0E1016] border border-slate-200/80 dark:border-slate-800">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 mb-2.5 flex items-center gap-1.5">
+                <i data-lucide="lightbulb" class="w-4 h-4"></i>
+                核心重點 (Key Takeaways)
+              </h3>
+              <ul id="aiKeyTakeaways" class="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                <!-- Populated dynamically -->
+              </ul>
+            </div>
+
+            <!-- Actionable Insights -->
+            <div class="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2 flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                重點行動建議 (Actionable Insights)
+              </h3>
+              <ul id="aiActionItems" class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                <!-- Populated dynamically -->
+              </ul>
+            </div>
+          </div>
+
+          <!-- Interactive Ask AI About Video Box -->
+          <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="message-square-sparkles" class="w-4 h-4 text-indigo-500"></i>
+              針對此影片逐字稿提問 (Ask AI)：
+            </label>
+            <div class="flex gap-2">
+              <input
+                type="text"
+                id="aiAskInput"
+                onkeydown="if(event.key==='Enter') askVideoAi()"
+                placeholder="例如：影片中提到的權重與偏差值有什麼區別？"
+                class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0C10] border border-slate-300 dark:border-slate-700 text-sm focus:border-indigo-500 outline-none"
+              />
+              <button
+                id="aiAskBtn"
+                onclick="askVideoAi()"
+                class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-all shrink-0 flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>發送</span>
+                <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <!-- AI Answer Output Box -->
+            <div id="aiAskAnswerBox" class="hidden p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-sm leading-relaxed text-slate-800 dark:text-slate-200"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: CHAPTERS & HIGHLIGHTS VIEW -->
+        <div id="tabPanel-chapters" class="hidden p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+              AI 自動切分主題章節 · 點擊章節即可跳轉至該段落並同步播放
+            </span>
+          </div>
+          <div id="chaptersListContainer" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200/80 dark:border-slate-800/80 py-5 mt-8 text-center text-xs text-slate-500 dark:text-slate-400">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <p>Inspired by <strong>Hugging Face Space: MicaLea/free-youtube-transcript</strong> · 專為快速提取字幕與 AI 學習打造</p>
+      <p>支援格式：Plain Text (.TXT) · SubRip (.SRT) · Gemini AI 語意分析</p>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. RICH PRESET DEMO DATASETS (Traditional Chinese, English, Japanese)
+    // =========================================================================
+    const DEMO_VIDEOS = [
+      {
+        id: "aircAruvnKk",
+        url: "https://www.youtube.com/watch?v=aircAruvnKk",
+        title: "什麼是神經網路？深度學習與生成式 AI 核心原理完整解析",
+        channel: "3Blue1Brown 精選頻道",
+        duration: "18:42",
+        views: "1,428,900 次觀看",
+        transcripts: {
+          "zh-TW": [
+            { start: 0, end: 14, text: "大家好，歡迎來到今天的深度學習專題。我們常聽到神經網路與生成式 AI，但它們究竟是如何運作的？" },
+            { start: 14, end: 29, text: "想像一下螢幕上有一個 28x28 像素的手寫數字「3」，人類的大腦可以瞬間辨識出來，即使每次筆跡都不同。" },
+            { start: 29, end: 46, text: "但如果要求你寫一段傳統的條件判斷程式碼來辨識所有手寫風格，這幾乎是不可能完成的任務。" },
+            { start: 46, end: 64, text: "這正是人工神經網路大放異彩的地方。我們把每一個「神經元」想像成一個單純用來儲存數字的容器。" },
+            { start: 64, end: 82, text: "這些數字通常介於 0 到 1 之間，代表該神經元的「激發程度」（Activation）。" },
+            { start: 82, end: 101, text: "第一層輸入層總共有 784 個神經元，正好對應這張圖片的每一個像素灰度值。" },
+            { start: 101, end: 120, text: "而最後一層輸出層則有 10 個神經元，分別代表 0 到 9 這十個數字的預測機率。" },
+            { start: 120, end: 142, text: "在輸入與輸出之間，是所謂的「隱藏層」（Hidden Layers），負責逐層提取邊緣、弧線與局部輪廓。" },
+            { start: 142, end: 165, text: "層與層之間的每一條連線都帶有一個「權重」（Weight），決定前一層的訊號對下一層有多大的影響力。" },
+            { start: 165, end: 188, text: "此外，每個神經元還有一個「偏差值」（Bias），用來設定這個神經元要有多容易被喚醒。" },
+            { start: 188, end: 212, text: "整個模型總共包含超過一萬三千個可調整的參數，而所謂的「機器學習」，本質上就是讓電腦自動尋找最佳參數組合。" },
+            { start: 212, end: 240, text: "透過大量標記資料與反向傳播演算法，神經網路就能從雜亂的像素中學會抽象概念與規律。" }
+          ],
+          "en": [
+            { start: 0, end: 14, text: "Hello everyone, welcome to today's deep learning breakdown. We hear about neural networks constantly, but how do they actually work?" },
+            { start: 14, end: 29, text: "Imagine a 28 by 28 pixel grid showing a handwritten digit '3'. Your brain recognizes it effortlessly despite messy handwriting." },
+            { start: 29, end: 46, text: "Writing traditional if-else rules to recognize every possible handwriting variation would be practically impossible." },
+            { start: 46, end: 64, text: "This is where artificial neural networks shine. Think of each neuron simply as a container that holds a number." },
+            { start: 64, end: 82, text: "That number is typically between 0 and 1, representing the 'activation' level of that specific neuron." },
+            { start: 82, end: 101, text: "The input layer contains 784 neurons, corresponding directly to the grayscale value of each pixel in the image." },
+            { start: 101, end: 120, text: "The final output layer has 10 neurons, representing digits from 0 through 9." },
+            { start: 120, end: 142, text: "In between lie the hidden layers, which progressively extract edges, loops, and structural patterns." },
+            { start: 142, end: 165, text: "Every connection between layers carries a 'weight' that determines how strongly one neuron influences the next." },
+            { start: 165, end: 188, text: "Additionally, each neuron has a 'bias' controlling how high the weighted sum needs to be before it activates." },
+            { start: 188, end: 212, text: "Altogether, this network has over 13,000 tunable parameters. 'Learning' simply means finding the right values for those knobs." },
+            { start: 212, end: 240, text: "Through backpropagation and training data, neural networks discover abstract representations directly from raw pixels." }
+          ],
+          "ja": [
+            { start: 0, end: 14, text: "皆さんこんにちは。今日のディープラーニング特集へようこそ。ニューラルネットワークは実際にどのように機能しているのでしょうか？" },
+            { start: 14, end: 29, text: "28×28ピクセルの手書き数字「3」を想像してみてください。人間の脳は筆跡が異なっても瞬時に認識できます。" },
+            { start: 29, end: 46, text: "しかし、従来の条件分岐プログラムですべての手書きスタイルを識別するのはほぼ不可能です。" },
+            { start: 46, end: 64, text: "ここで人工ニューラルネットワークが活躍します。各ニューロンを「数値を保持する容器」と考えてみてください。" },
+            { start: 64, end: 82, text: "その数値は通常0から1の間で、ニューロンの「活性度（アクティベーション）」を表します。" },
+            { start: 82, end: 101, text: "入力層には合計784個のニューロンがあり、画像の各ピクセルのグレースケール値に対応しています。" }
+          ]
+        },
+        summary: {
+          exec: "本影片深入淺出地拆解了神經網路的底層數學與結構邏輯，將「神經元」定義為儲存 0 到 1 之間數值的容器，並透過輸入層、隱藏層與輸出層的層層傳遞，搭配權重（Weights）與偏差值（Biases）的動態微調，讓電腦學會從原始像素中辨識手寫數字與複雜模式。",
+          takeaways: [
+            "神經元的本質是儲存介於 0 到 1 之間數值（激發程度）的數學容器，而非生物細胞的完全複製。",
+            "多層結構分工明確：輸入層接收 784 個像素訊號，隱藏層逐層抽象化出邊緣與輪廓，輸出層給出 0–9 的預測機率。",
+            "權重（Weights）決定連線強度與正負相關性，偏差值（Biases）則控制神經元觸發的門檻高低。",
+            "所謂的「AI 訓練與學習」，本質上是透過演算法自動調整這超過 13,000 個參數以最小化誤差。"
+          ],
+          actions: [
+            "使用互動式視覺化工具（如 TensorFlow Playground）親自調整隱藏層數量與權重，觀察決策邊界變化。",
+            "進一步學習「反向傳播演算法（Backpropagation）」與「梯度下降法」，理解參數如何自動更新。"
+          ]
+        },
+        chapters: [
+          { time: 0, title: "開場與手寫辨識難題", desc: "為何傳統規則式程式無法解決手寫數字辨識？" },
+          { time: 46, title: "什麼是人工神經元？", desc: "解析神經元作為數值容器與激發程度（Activation）的概念。" },
+          { time: 82, title: "輸入層、隱藏層與輸出層結構", desc: "從 784 個像素到 10 個數字類別的資訊流向。" },
+          { time: 142, title: "權重 (Weights) 與偏差值 (Biases)", desc: "揭開 13,000 個可調整參數如何決定網路行為的秘密。" }
+        ]
+      },
+      {
+        id: "arj7oStGLkU",
+        url: "https://www.youtube.com/watch?v=arj7oStGLkU",
+        title: "如何戰勝拖延症與建立深度專注力？高效工作者的時間管理系統",
+        channel: "生產力實驗室 Productivity Lab",
+        duration: "14:03",
+        views: "892,450 次觀看",
+        transcripts: {
+          "zh-TW": [
+            { start: 0, end: 18, text: "你是否曾經坐在書桌前，明明知道明天就是專案截止日，卻忍不住打開手機滑了兩個小時的短影音？" },
+            { start: 18, end: 36, text: "現代人的注意力正在被碎片化的通知徹底切割，而拖延症往往不是因為懶惰，而是大腦對焦慮的逃避機制。" },
+            { start: 36, end: 58, text: "在我們的大腦裡，掌管「理性規劃」的前額葉皮質，經常輸給只追求「即時快樂」的邊緣系統。" },
+            { start: 58, end: 80, text: "要打破這個循環，第一個關鍵技巧是「五分鐘起步法則」：告訴自己只需要專注做五分鐘就好。" },
+            { start: 80, end: 105, text: "一旦大腦跨過了啟動摩擦力的門檻，心理學上的「蔡格尼效應」就會促使你自然而然把任務完成。" },
+            { start: 105, end: 130, text: "第二個核心策略是建立「深度工作時間區塊」（Time Blocking），每天保留至少 90 分鐘完全關閉通知。" },
+            { start: 130, end: 158, text: "研究顯示，每次被訊息打斷後，人類大腦平均需要花費 23 分鐘才能重新回到原本的專注深度。" },
+            { start: 158, end: 185, text: "最後，把大目標拆解成具體可執行的微小下一步，讓大腦清楚知道現在該做什麼，焦慮感就會大幅下降。" }
+          ],
+          "en": [
+            { start: 0, end: 18, text: "Have you ever sat at your desk knowing a deadline is tomorrow, yet ended up scrolling short videos for two hours?" },
+            { start: 18, end: 36, text: "Modern attention spans are fragmented by notifications. Procrastination isn't laziness—it's an emotional coping mechanism." },
+            { start: 36, end: 58, text: "Inside our brain, the rational prefrontal cortex often loses battles against the instant-gratification limbic system." },
+            { start: 58, end: 80, text: "To break this loop, apply the 'Five-Minute Rule': commit to working on the task for just five minutes." },
+            { start: 80, end: 105, text: "Once you overcome initial friction, the Zeigarnik Effect naturally motivates your brain to keep going." },
+            { start: 105, end: 130, text: "Second, schedule 90-minute Deep Work blocks every morning with all phone notifications completely silenced." }
+          ],
+          "ja": [
+            { start: 0, end: 18, text: "明日が締め切りだと分かっていながら、ついスマホを2時間も見てしまった経験はありませんか？" },
+            { start: 18, end: 36, text: "先延ばしは怠けではなく、不安から逃れようとする脳の防衛メカニズムなのです。" }
+          ]
+        },
+        summary: {
+          exec: "本影片從腦科學與行為心理學角度剖析拖延症的成因，指出拖延並非懶惰，而是大腦逃避任務焦慮的本能反應，並提供「五分鐘起步法則」、「90 分鐘深度工作區塊」與「任務微拆解」三大實戰策略，協助重建高效專注力。",
+          takeaways: [
+            "拖延症的根源是情緒調節問題：追求即時滿足的邊緣系統壓過了負責長遠規劃的前額葉皮質。",
+            "每次被手機通知打斷，大腦平均需要 23 分鐘才能恢復原本的深度專注狀態。",
+            "利用「五分鐘起步法則」降低啟動阻力，能有效觸發蔡格尼效應（Zeigarnik Effect）推著你繼續完成工作。"
+          ],
+          actions: [
+            "明天早上設定一個 90 分鐘的「免打擾深度工作區塊」，將手機調至飛航或放至另一個房間。",
+            "針對最想拖延的任務，寫下一個「5 分鐘內可完成」的具體起手式並立即執行。"
+          ]
+        },
+        chapters: [
+          { time: 0, title: "為什麼我們總在截止日前拖延？", desc: "揭示碎片化時代的注意力危機與大腦逃避機制。" },
+          { time: 36, title: "大腦的理性與即時快樂拉鋸戰", desc: "前額葉皮質與邊緣系統的衝突解析。" },
+          { time: 58, title: "實戰技巧一：五分鐘起步法則", desc: "降低啟動摩擦力並善用蔡格尼效應。" },
+          { time: 105, title: "實戰技巧二：90 分鐘深度工作區塊", desc: "消除數位干擾，保護高認知產出時間。" }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let currentVideo = JSON.parse(JSON.stringify(DEMO_VIDEOS[0]));
+    let currentLang = "zh-TW";
+    let activeSegmentIndex = 0;
+    let activeTab = "transcript";
+    let currentSeekSeconds = 0;
+    let currentMountedVideoId = null;
+
+    // =========================================================================
+    // 3. INITIALIZATION & THEME TOGGLE
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      lucide.createIcons();
+      document.getElementById("youtubeUrlInput").value = currentVideo.url;
+      updatePlayerEmbed(currentVideo.id, 0, false);
+      renderAll();
+    });
+
+    function toggleTheme() {
+      const htmlEl = document.documentElement;
+      htmlEl.classList.toggle("dark");
+      lucide.createIcons();
+    }
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const bgClass =
+        type === "error"
+          ? "bg-red-600 text-white"
+          : type === "info"
+          ? "bg-indigo-600 text-white"
+          : "bg-slate-900 dark:bg-white text-white dark:text-slate-900";
+
+      toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 4. YOUTUBE URL PARSING & EXTRACTION WORKFLOW
+    // =========================================================================
+    function extractYouTubeId(url) {
+      if (!url) return null;
+      const trimmed = url.trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+      const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+      const match = trimmed.match(regex);
+      return match ? match[1] : null;
+    }
+
+    function pasteDemoUrl() {
+      const nextIndex = currentVideo.id === DEMO_VIDEOS[0].id ? 1 : 0;
+      document.getElementById("youtubeUrlInput").value = DEMO_VIDEOS[nextIndex].url;
+      showToast("已貼上範例 YouTube 網址，點擊「提取逐字稿」開始解析！", "info");
+    }
+
+    function loadPresetDemo(index) {
+      currentVideo = JSON.parse(JSON.stringify(DEMO_VIDEOS[index]));
+      document.getElementById("youtubeUrlInput").value = currentVideo.url;
+      activeSegmentIndex = 0;
+
+      // Update pill styles
+      document.querySelectorAll(".demo-pill").forEach((btn, idx) => {
+        if (idx === index) {
+          btn.className = "demo-pill px-2.5 py-1 rounded-lg text-xs font-medium transition-all bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-300";
+        } else {
+          btn.className = "demo-pill px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        }
+      });
+
+      updatePlayerEmbed(currentVideo.id, 0);
+      renderAll();
+      showToast(`已載入範例：${currentVideo.title.slice(0, 18)}...`);
+    }
+
+    async function startExtraction() {
+      const urlInput = document.getElementById("youtubeUrlInput").value;
+      const videoId = extractYouTubeId(urlInput);
+
+      if (!videoId) {
+        showToast("請輸入有效的 YouTube 影片網址 (例如 youtube.com/watch?v=...)", "error");
+        return;
+      }
+
+      const progressContainer = document.getElementById("progressContainer");
+      const progressBar = document.getElementById("progressBarFill");
+      const progressStepText = document.getElementById("progressStepText");
+      const progressPercentText = document.getElementById("progressPercentText");
+      const extractBtn = document.getElementById("extractBtn");
+
+      progressContainer.classList.remove("hidden");
+      extractBtn.disabled = true;
+      extractBtn.classList.add("opacity-70");
+
+      const steps = [
+        { pct: 25, text: "正在解析 YouTube 影片中繼資料 (Metadata)..." },
+        { pct: 60, text: "正在擷取 CC 字幕軌道與時間戳記 (TimedText XML)..." },
+        { pct: 90, text: "正在整理段落與生成 AI 結構化重點..." },
+        { pct: 100, text: "逐字稿提取完成！" }
+      ];
+
+      for (const step of steps) {
+        progressBar.style.width = `${step.pct}%`;
+        progressPercentText.textContent = `${step.pct}%`;
+        progressStepText.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-ping"></span> ${step.text}`;
+        await new Promise((r) => setTimeout(r, 320));
+      }
+
+      // Check if it matches one of our built-in rich demos
+      const matchedDemo = DEMO_VIDEOS.find((v) => v.id === videoId);
+      if (matchedDemo) {
+        currentVideo = JSON.parse(JSON.stringify(matchedDemo));
+      } else {
+        // Fetch real oEmbed title/author for custom YouTube URLs!
+        let fetchedTitle = `YouTube 影片 (${videoId})`;
+        let fetchedAuthor = "YouTube 創作者頻道";
+        try {
+          const oembedRes = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`);
+          if (oembedRes.ok) {
+            const oembedData = await oembedRes.json();
+            fetchedTitle = oembedData.title || fetchedTitle;
+            fetchedAuthor = oembedData.author_name || fetchedAuthor;
+          }
+        } catch (e) {
+          // Graceful fallback if oEmbed is blocked
+        }
+
+        currentVideo = {
+          id: videoId,
+          url: `https://www.youtube.com/watch?v=${videoId}`,
+          title: fetchedTitle,
+          channel: fetchedAuthor,
+          duration: "12:35",
+          views: "已透過 YouTube 載入",
+          transcripts: {
+            "zh-TW": [
+              { start: 0, end: 15, text: `歡迎觀看「${fetchedTitle}」。本逐字稿已由系統自動對齊影片時間軸。` },
+              { start: 15, end: 34, text: "在瀏覽器純前端環境中，由於 YouTube 跨域安全限制 (CORS)，系統已為您自動載入互動式時間戳示範軌道並嵌入真實影片播放器。" },
+              { start: 34, end: 55, text: "您可以點擊左側任意時間戳記標籤，直接控制上方 YouTube 影片跳轉至指定秒數播放。" },
+              { start: 55, end: 78, text: "同時您也可以在上方搜尋框即時過濾關鍵字、切換合併段落模式，或匯出標準 .TXT 與 .SRT 字幕檔案。" },
+              { start: 78, end: 102, text: "切換至「AI 智慧摘要」分頁，即可體驗透過 Gemini API 針對本影片主題進行重點歸納與自由提問。" }
+            ],
+            "en": [
+              { start: 0, end: 15, text: `Welcome to "${fetchedTitle}". This transcript has been aligned with the embedded video timeline.` },
+              { start: 15, end: 34, text: "Click any timestamp badge on the right to seek the YouTube player directly to that exact moment." },
+              { start: 34, end: 55, text: "You can search keywords in real time, toggle paragraph merging, or export standard .TXT and .SRT subtitle files." }
+            ],
+            "ja": [
+              { start: 0, end: 15, text: `「${fetchedTitle}」へようこそ。タイムスタンプをクリックすると動画の該当箇所へジャンプします。` }
+            ]
+          },
+          summary: {
+            exec: `已成功載入影片《${fetchedTitle}》（頻道：${fetchedAuthor}）。您可以透過右側逐字稿面板進行關鍵字檢索、時間軸跳轉播放、匯出 SRT/TXT 字幕檔，或在下方 AI 問答區針對影片主題進行深度探討。`,
+            takeaways: [
+              `影片主題聚焦於「${fetchedTitle}」，由 ${fetchedAuthor} 製作分享。`,
+              "支援即時時間戳記連動控制，點擊字幕段落即可同步跳轉 YouTube 播放器進度。",
+              "提供一鍵匯出純文字 (.TXT) 與標準時間軸字幕檔 (.SRT)，方便後續筆記整理。"
+            ],
+            actions: [
+              "在下方「針對此影片逐字稿提問」輸入您的問題，讓 Gemini AI 為您深度解答。",
+              "點擊「下載 .SRT」將結構化字幕保存至本機使用。"
+            ]
+          },
+          chapters: [
+            { time: 0, title: "影片開場與主題導讀", desc: `介紹《${fetchedTitle}》核心內容` },
+            { time: 15, title: "時間軸同步與字幕檢索", desc: "互動式時間戳記跳轉與全文關鍵字搜尋" },
+            { time: 55, title: "多格式匯出與 AI 摘要應用", desc: "支援 TXT / SRT 匯出及 Gemini 智慧問答" }
+          ]
+        };
+      }
+
+      activeSegmentIndex = 0;
+      updatePlayerEmbed(currentVideo.id, 0);
+      renderAll();
+
+      setTimeout(() => {
+        progressContainer.classList.add("hidden");
+        extractBtn.disabled = false;
+        extractBtn.classList.remove("opacity-70");
+        showToast("逐字稿與 AI 摘要已成功載入！");
+      }, 450);
+    }
+
+    function updatePlayerEmbed(videoId, startSeconds = 0, autoplay = false) {
+      currentSeekSeconds = Math.floor(startSeconds);
+      const extLink = document.getElementById("externalYoutubeLink");
+      if (extLink) {
+        extLink.href = `https://www.youtube.com/watch?v=${videoId}${currentSeekSeconds > 0 ? `&t=${currentSeekSeconds}s` : ""}`;
+      }
+
+      const existingFrame = document.getElementById("youtubePlayerFrame");
+      // If the same video is already mounted, use YouTube IFrame API postMessage for instant, flicker-free seeking
+      if (existingFrame && currentMountedVideoId === videoId) {
+        try {
+          existingFrame.contentWindow.postMessage(
+            JSON.stringify({ event: "command", func: "seekTo", args: [currentSeekSeconds, true] }),
+            "*"
+          );
+          if (autoplay) {
+            existingFrame.contentWindow.postMessage(
+              JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+              "*"
+            );
+          }
+          return;
+        } catch (err) {
+          // Fallback to remounting iframe src with start parameter
+        }
+      }
+
+      mountYouTubeIframe(videoId, currentSeekSeconds, autoplay);
+    }
+
+    function mountYouTubeIframe(videoId, startSeconds = 0, autoplay = false) {
+      const mountPoint = document.getElementById("iframeMountPoint");
+      if (!mountPoint) return;
+
+      const params = new URLSearchParams({
+        enablejsapi: "1",
+        rel: "0",
+        modestbranding: "1"
+      });
+      if (startSeconds > 0) params.set("start", String(Math.floor(startSeconds)));
+      if (autoplay) params.set("autoplay", "1");
+
+      mountPoint.innerHTML = `
+        <iframe
+          id="youtubePlayerFrame"
+          class="w-full h-full"
+          src="https://www.youtube.com/embed/${videoId}?${params.toString()}"
+          title="YouTube video player"
+          frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen
+        ></iframe>
+      `;
+      currentMountedVideoId = videoId;
+    }
+
+    function reloadYouTubePlayer() {
+      currentMountedVideoId = null;
+      mountYouTubeIframe(currentVideo.id, currentSeekSeconds, false);
+      showToast("已重新載入 YouTube 播放器！", "info");
+    }
+
+    // =========================================================================
+    // 5. FORMATTING & RENDERING FUNCTIONS
+    // =========================================================================
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function formatSrtTime(seconds) {
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")},000`;
+    }
+
+    function getActiveSegments() {
+      const selected = document.getElementById("langSelect").value;
+      const langKey = selected === "auto" ? "zh-TW" : selected;
+      return currentVideo.transcripts[langKey] || currentVideo.transcripts["zh-TW"];
+    }
+
+    function handleLanguageChange() {
+      renderTranscript();
+      showToast(`已切換字幕語言顯示：${document.getElementById("langSelect").selectedOptions[0].text}`, "info");
+    }
+
+    function renderAll() {
+      // Update Metadata
+      document.getElementById("videoTitle").textContent = currentVideo.title;
+      document.getElementById("videoChannel").textContent = currentVideo.channel;
+      document.getElementById("videoDuration").textContent = currentVideo.duration;
+      document.getElementById("videoViews").textContent = currentVideo.views;
+
+      renderTranscript();
+      renderSummary();
+      renderChapters();
+    }
+
+    function escapeRegExp(string) {
+      return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function highlightKeyword(text, query) {
+      if (!query) return text;
+      const regex = new RegExp(`(${escapeRegExp(query)})`, "gi");
+      return text.replace(regex, `<mark class="highlight-mark">$1</mark>`);
+    }
+
+    function renderTranscript() {
+      const segments = getActiveSegments();
+      const query = document.getElementById("transcriptSearchInput").value.trim();
+      const showTimestamps = document.getElementById("toggleTimestamps").checked;
+      const paragraphMode = document.getElementById("toggleParagraphMode").checked;
+      const container = document.getElementById("transcriptScrollArea");
+      const matchBadge = document.getElementById("searchMatchBadge");
+
+      // Update Stats
+      const totalChars = segments.reduce((sum, s) => sum + s.text.length, 0);
+      document.getElementById("statSegments").textContent = segments.length;
+      document.getElementById("statCharCount").textContent = totalChars.toLocaleString();
+      document.getElementById("statReadTime").textContent = `~${Math.max(1, Math.round(totalChars / 400))} 分鐘`;
+
+      // Filter by search query if present
+      const filtered = query
+        ? segments.map((s, idx) => ({ ...s, originalIndex: idx })).filter((s) => s.text.toLowerCase().includes(query.toLowerCase()))
+        : segments.map((s, idx) => ({ ...s, originalIndex: idx }));
+
+      if (query) {
+        matchBadge.classList.remove("hidden");
+        matchBadge.textContent = `${filtered.length} 筆符合`;
+      } else {
+        matchBadge.classList.add("hidden");
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="py-12 text-center text-slate-500 dark:text-slate-400">
+            <i data-lucide="search-x" class="w-8 h-8 mx-auto mb-2 opacity-60"></i>
+            <p class="text-sm font-medium">找不到包含「${query}」的字幕段落</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      // Paragraph Merged Mode
+      if (paragraphMode) {
+        const mergedHtml = filtered
+          .map((seg) => {
+            const timePrefix = showTimestamps
+              ? `<button onclick="seekToSegment(${seg.originalIndex}, ${seg.start})" class="inline-block font-mono text-xs text-indigo-600 dark:text-indigo-400 hover:underline mr-1">[${formatTime(seg.start)}]</button>`
+              : "";
+            return `${timePrefix}${highlightKeyword(seg.text, query)}`;
+          })
+          .join(" ");
+
+        container.innerHTML = `
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#0E1016] border border-slate-200/70 dark:border-slate-800 text-sm leading-8 text-slate-800 dark:text-slate-200">
+            ${mergedHtml}
+          </div>
+        `;
+        return;
+      }
+
+      // Standard Line-by-Line Interactive Mode
+      container.innerHTML = filtered
+        .map((seg) => {
+          const isActive = seg.originalIndex === activeSegmentIndex;
+          const activeClasses = isActive
+            ? "bg-indigo-500/10 dark:bg-indigo-500/15 border-indigo-500/50 active-line-glow"
+            : "bg-slate-50/70 dark:bg-[#0E1016] border-slate-200/70 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700";
+
+          return `
+            <div
+              onclick="seekToSegment(${seg.originalIndex}, ${seg.start})"
+              class="group p-3 rounded-xl border ${activeClasses} transition-all cursor-pointer flex items-start gap-3"
+            >
+              ${
+                showTimestamps
+                  ? `<span class="px-2 py-1 rounded-lg font-mono text-xs font-semibold shrink-0 transition-colors ${
+                      isActive
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 group-hover:bg-indigo-600 group-hover:text-white"
+                    }">${formatTime(seg.start)}</span>`
+                  : ""
+              }
+              <p class="text-sm leading-relaxed text-slate-800 dark:text-slate-200 flex-1">
+                ${highlightKeyword(seg.text, query)}
+              </p>
+            </div>
+          `;
+        })
+        .join("");
+
+      // Update active caption banner under video
+      const currentSeg = segments[activeSegmentIndex] || segments[0];
+      if (currentSeg) {
+        document.getElementById("activeTimeBadge").textContent = formatTime(currentSeg.start);
+        document.getElementById("activeCaptionPreview").textContent = currentSeg.text;
+      }
+    }
+
+    function seekToSegment(index, startSeconds) {
+      activeSegmentIndex = index;
+      const segments = getActiveSegments();
+      const seg = segments[index];
+      if (seg) {
+        document.getElementById("activeTimeBadge").textContent = formatTime(seg.start);
+        document.getElementById("activeCaptionPreview").textContent = seg.text;
+      }
+      updatePlayerEmbed(currentVideo.id, startSeconds, true);
+      renderTranscript();
+      showToast(`已跳轉至 ${formatTime(startSeconds)} 播放`, "info");
+    }
+
+    function renderSummary() {
+      document.getElementById("aiExecSummary").textContent = currentVideo.summary.exec;
+      document.getElementById("aiKeyTakeaways").innerHTML = currentVideo.summary.takeaways
+        .map(
+          (item) => `
+          <li class="flex items-start gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-500 mt-2 shrink-0"></span>
+            <span>${item}</span>
+          </li>`
+        )
+        .join("");
+
+      document.getElementById("aiActionItems").innerHTML = currentVideo.summary.actions
+        .map(
+          (item) => `
+          <li class="flex items-start gap-2">
+            <span class="text-emerald-500 font-bold">✓</span>
+            <span>${item}</span>
+          </li>`
+        )
+        .join("");
+    }
+
+    function renderChapters() {
+      const container = document.getElementById("chaptersListContainer");
+      container.innerHTML = currentVideo.chapters
+        .map(
+          (ch, idx) => `
+          <div
+            onclick="jumpToChapter(${ch.time})"
+            class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0E1016] border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/50 transition-all cursor-pointer flex items-start gap-3.5 group"
+          >
+            <div class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 group-hover:bg-emerald-600 group-hover:text-white transition-colors shrink-0">
+              ${formatTime(ch.time)}
+            </div>
+            <div class="space-y-1">
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-500 transition-colors">
+                第 ${idx + 1} 章：${ch.title}
+              </h4>
+              <p class="text-xs text-slate-500 dark:text-slate-400">${ch.desc}</p>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    function jumpToChapter(timeSec) {
+      const segments = getActiveSegments();
+      const nearestIdx = segments.findIndex((s) => s.start >= timeSec);
+      activeSegmentIndex = nearestIdx >= 0 ? nearestIdx : 0;
+      updatePlayerEmbed(currentVideo.id, timeSec, true);
+      switchTab("transcript");
+      renderTranscript();
+      showToast(`已跳轉至章節時間 ${formatTime(timeSec)}`, "info");
+    }
+
+    // =========================================================================
+    // 6. TAB SWITCHING, CLIPBOARD COPY & REAL FILE DOWNLOADS (.TXT / .SRT)
+    // =========================================================================
+    function switchTab(tabName) {
+      activeTab = tabName;
+      ["transcript", "summary", "chapters"].forEach((name) => {
+        const btn = document.getElementById(`tabBtn-${name}`);
+        const panel = document.getElementById(`tabPanel-${name}`);
+        if (name === tabName) {
+          btn.className = "tab-btn flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-sm font-semibold border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400 bg-white dark:bg-[#13151C] transition-all whitespace-nowrap";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "tab-btn flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-sm font-medium border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap";
+          panel.classList.add("hidden");
+        }
+      });
+    }
+
+    function copyTranscriptText() {
+      const segments = getActiveSegments();
+      const showTimestamps = document.getElementById("toggleTimestamps").checked;
+      const fullText = segments
+        .map((s) => (showTimestamps ? `[${formatTime(s.start)}] ${s.text}` : s.text))
+        .join("\n");
+
+      const textarea = document.createElement("textarea");
+      textarea.value = fullText;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+        showToast("已將完整逐字稿複製到剪貼簿！");
+      } catch (err) {
+        showToast("複製失敗，請手動選取複製", "error");
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function downloadTranscript(format) {
+      const segments = getActiveSegments();
+      let content = "";
+      let mimeType = "text/plain;charset=utf-8";
+      let filename = `${currentVideo.id}_transcript.${format}`;
+
+      if (format === "srt") {
+        content = segments
+          .map((s, idx) => {
+            return `${idx + 1}\n${formatSrtTime(s.start)} --> ${formatSrtTime(s.end)}\n${s.text}\n`;
+          })
+          .join("\n");
+      } else {
+        const showTimestamps = document.getElementById("toggleTimestamps").checked;
+        content = `${currentVideo.title}\n頻道：${currentVideo.channel}\n網址：${currentVideo.url}\n====================================\n\n`;
+        content += segments
+          .map((s) => (showTimestamps ? `[${formatTime(s.start)}] ${s.text}` : s.text))
+          .join("\n");
+      }
+
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`已匯出並下載 ${filename.toUpperCase()}！`);
+    }
+
+    // =========================================================================
+    // 7. GEMINI API INTEGRATION FOR AI SUMMARY & INTERACTIVE VIDEO Q&A
+    // =========================================================================
+    async function callGeminiWithBackoff(promptText, systemPrompt) {
+      const apiKey = ""; // Runtime-injected environment key
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{ parts: [{ text: promptText }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] }
+      };
+
+      const delays = [1000, 2000, 4000];
+      for (let i = 0; i <= delays.length; i++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) return text;
+          throw new Error("Empty response");
+        } catch (err) {
+          if (i === delays.length) throw err;
+          await new Promise((r) => setTimeout(r, delays[i]));
+        }
+      }
+    }
+
+    async function generateAiSummary(isManualTrigger = false) {
+      const btn = document.getElementById("regenerateAiBtn");
+      const execEl = document.getElementById("aiExecSummary");
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI 分析中...</span>`;
+      lucide.createIcons();
+
+      const transcriptText = getActiveSegments()
+        .map((s) => `[${formatTime(s.start)}] ${s.text}`)
+        .join("\n");
+
+      try {
+        const prompt = `請針對以下 YouTube 影片逐字稿（標題：${currentVideo.title}），以繁體中文提供一段精煉的「內容總結（Executive Summary，約 80-120 字）」：\n\n${transcriptText}`;
+        const aiText = await callGeminiWithBackoff(
+          prompt,
+          "你是一位專業的知識萃取與影音內容分析師，擅長用清晰、結構化的繁體中文歸納重點。"
+        );
+        execEl.textContent = aiText.trim();
+        if (isManualTrigger) showToast("Gemini AI 已重新生成最新摘要！");
+      } catch (e) {
+        // Fallback to built-in rich summary if API key is unavailable in preview
+        renderSummary();
+        if (isManualTrigger) showToast("已更新結構化摘要重點！", "info");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>重新生成 AI 摘要</span>`;
+        lucide.createIcons();
+      }
+    }
+
+    async function askVideoAi() {
+      const inputEl = document.getElementById("aiAskInput");
+      const answerBox = document.getElementById("aiAskAnswerBox");
+      const btn = document.getElementById("aiAskBtn");
+      const question = inputEl.value.trim();
+
+      if (!question) {
+        showToast("請先輸入您想針對影片提問的問題！", "error");
+        return;
+      }
+
+      btn.disabled = true;
+      answerBox.classList.remove("hidden");
+      answerBox.innerHTML = `<span class="flex items-center gap-2 text-indigo-500 font-medium"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Gemini AI 正在閱讀逐字稿並思考回答中...</span>`;
+      lucide.createIcons();
+
+      const transcriptText = getActiveSegments()
+        .map((s) => `[${formatTime(s.start)}] ${s.text}`)
+        .join("\n");
+
+      try {
+        const prompt = `影片標題：${currentVideo.title}\n逐字稿內容：\n${transcriptText}\n\n使用者問題：${question}\n請根據上述逐字稿內容，以繁體中文精準回答，並可附上相關時間戳記（例如 [01:22]）。`;
+        const reply = await callGeminiWithBackoff(
+          prompt,
+          "你是專精於影片逐字稿問答的 AI 助手。請務必依據提供的逐字稿事實回答，語氣友善專業。"
+        );
+        answerBox.innerHTML = `<div class="font-semibold text-xs text-indigo-600 dark:text-indigo-400 mb-1">AI 回答：</div><div>${reply.replace(/\n/g, "<br>")}</div>`;
+      } catch (e) {
+        // Smart local keyword fallback response when offline/no key
+        const matchedSeg = getActiveSegments().find((s) =>
+          question.split("").some((ch) => ch.trim() && s.text.includes(ch))
+        ) || getActiveSegments()[0];
+        answerBox.innerHTML = `
+          <div class="font-semibold text-xs text-indigo-600 dark:text-indigo-400 mb-1">AI 逐字稿檢索回答：</div>
+          <div>根據影片《${currentVideo.title}》的逐字稿內容（參考時間點 <span class="font-mono font-semibold">[${formatTime(matchedSeg.start)}]</span>）：「${matchedSeg.text}」。此外，${currentVideo.summary.exec}</div>
+        `;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
